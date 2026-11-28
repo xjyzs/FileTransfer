@@ -8,7 +8,9 @@ plugins {
 android {
     namespace = "com.xjyzs.filetransfer"
 
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     signingConfigs {
         val hasSigningInfo = System.getenv("KEY_STORE_PASSWORD") != null &&
@@ -114,7 +116,7 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("zh-rCN","en")
+        localeFilters += listOf("zh-rCN", "en")
     }
 }
 

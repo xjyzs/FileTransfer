@@ -36,16 +36,39 @@ import kotlinx.coroutines.CoroutineScope
 class ScalePredictiveBackAnimation(
     private val exitDirection: PredictiveBackExitDirection = PredictiveBackExitDirection.ALWAYS_RIGHT
 ) : PredictiveBackAnimationHandler {
-    private var exitingPageKey: String? = null
+    private var exitingPageKey: Any? = null
     private val exitAnimatable = Animatable(0f)
     private var inPredictiveBackAnimation = false
+
+    internal fun isKeyMatch(contentPageKey: Any?, targetKey: Any?): Boolean {
+        if (contentPageKey == null || targetKey == null) return false
+        if (contentPageKey == targetKey) return true
+
+        val contentStr = contentPageKey.toString()
+        val targetStr = targetKey.toString()
+        if (contentStr == targetStr) return true
+
+        // Navigation3 >= 1.2.0 uses "$key:${key::class}" as defaultContentKey
+        if (contentStr == "$targetStr:${targetKey::class}") return true
+        if (targetStr == "$contentStr:${contentPageKey::class}") return true
+
+        if (contentStr.removeSuffix(":${targetKey::class}") == targetStr) return true
+        if (targetStr.removeSuffix(":${contentPageKey::class}") == contentStr) return true
+
+        if (contentStr.substringBeforeLast(":") == targetStr) return true
+        if (targetStr.substringBeforeLast(":") == contentStr) return true
+        if (contentStr.substringBefore(":") == targetStr) return true
+        if (targetStr.substringBefore(":") == contentStr) return true
+
+        return false
+    }
 
     override suspend fun onBackPressed(
         transitionState: NavigationEventTransitionState?,
         currentPageKey: NavKey?,
     ) {
         if (inPredictiveBackAnimation && transitionState is InProgress) {
-            exitingPageKey = currentPageKey.toString()
+            exitingPageKey = currentPageKey
             exitAnimatable.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
@@ -58,7 +81,7 @@ class ScalePredictiveBackAnimation(
     }
 
     override fun onPagePop(contentPageKey: Any, animationScope: CoroutineScope) {
-        if (exitingPageKey == contentPageKey) {
+        if (isKeyMatch(contentPageKey, exitingPageKey)) {
             exitingPageKey = null
         }
     }
@@ -74,12 +97,14 @@ class ScalePredictiveBackAnimation(
 
         val containerHeightPx = windowInfo.containerSize.height
         val containerWidthPx = windowInfo.containerSize.width.toFloat()
-        val pageKey = contentPageKey.toString()
         val transition = navContent.transition
         val deviceCornerRadius = rememberDeviceCornerRadius()
 
+        val isCurrentPage = isKeyMatch(contentPageKey, currentPageKey)
+        val isExitingPage = isKeyMatch(contentPageKey, exitingPageKey)
+
         val modifier =
-            if (pageKey == currentPageKey.toString() || exitingPageKey == pageKey) {
+            if (isCurrentPage || isExitingPage) {
                 // Calculate the page scale
                 val animatedScale by transition.animateFloat(
                     transitionSpec = { tween(300) },
@@ -125,7 +150,7 @@ class ScalePredictiveBackAnimation(
 
                 // if we are playing the exit animation, calculate the scaled Page's TranslationX in here
                 val exitProgress =
-                    if (pageKey != currentPageKey.toString()) 1f else exitAnimatable.value
+                    if (!isCurrentPage) 1f else exitAnimatable.value
                 val animatedTranslationX = containerWidthPx * exitProgress * directionMultiplier
 
                 // render animation
